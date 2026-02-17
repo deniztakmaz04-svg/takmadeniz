@@ -1,0 +1,43 @@
+services:
+  postgres:
+    image: postgres:16
+    container_name: daasty_postgres
+    env_file:
+      - ./env/postgres.env
+    ports:
+      - "5433:5432"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  pgbackups:
+    image: postgres:16
+    container_name: daasty_pgbackups
+    depends_on:
+      postgres:
+        condition: service_healthy
+    env_file:
+      - ./env/postgres.env
+    environment:
+      - POSTGRES_HOST=postgres
+      - PGPASSWORD=super_strong_password
+    volumes:
+      - ../backups:/backups
+      - ./pg_backup/backup.sh:/backup.sh:ro
+    entrypoint: ["/bin/bash", "-lc"]
+    command: >
+      "set -e;
+      echo '[pgbackups] ready';
+      while true; do
+        /backup.sh;
+        sleep 86400;
+      done"
+    restart: unless-stopped
+
+volumes:
+  pg_data:
